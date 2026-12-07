@@ -1,0 +1,92 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - HelpDesk Escolar</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="pagina-login">
+
+    <main class="conteudo">
+
+        <h1>HelpDesk Escolar</h1>
+
+        <p class="subtitulo">
+            Entre ou crie sua conta para acessar o sistema.
+        </p>
+
+        <div class="cartao">
+
+            <h2>Entrar</h2>
+
+            <form id="form-login">
+
+                <div class="campo">
+                    <label for="email-login">E-mail</label>
+                    <input type="email" id="email-login" required>
+                </div>
+
+                <div class="campo">
+                    <label for="senha-login">Senha</label>
+                    <input type="password" id="senha-login" required>
+                </div>
+
+                <button type="submit" class="botao-principal">
+                    Entrar
+                </button>
+
+            </form>
+
+            <hr>
+
+            <h2>Criar conta</h2>
+
+            <form id="form-cadastro">
+
+                <div class="campo">
+                    <label for="nome-cadastro">Nome completo</label>
+                    <input type="text" id="nome-cadastro" required>
+                </div>
+
+                <div class="campo">
+                    <label for="email-cadastro">E-mail</label>
+                    <input type="email" id="email-cadastro" required>
+                </div>
+
+                <div class="campo">
+                    <label for="tipo-cadastro">Tipo de usuário</label>
+                    <select id="tipo-cadastro" required>
+                        <option value="aluno">Aluno</option>
+                        <option value="professor">Professor</option>
+                    </select>
+                </div>
+
+                <div class="campo">
+                    <label for="senha-cadastro">Senha</label>
+                    <input type="password" id="senha-cadastro"
+                        minlength="6" required>
+                </div>
+
+                <button type="submit" class="botao-principal">
+                    Criar conta
+                </button>
+
+            </form>
+
+            <p id="mensagem-login" class="mensagem-status"
+                role="status" aria-live="polite"></p>
+
+        </div>
+
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase.js"></script>
+    <script src="login.js"></script>
+
+</body>
+</html>
