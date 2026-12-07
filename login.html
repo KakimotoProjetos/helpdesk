@@ -1,0 +1,61 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - HelpDesk Escolar</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="pagina-login">
+
+    <main class="conteudo">
+
+        <h1>HelpDesk Escolar</h1>
+
+        <p class="subtitulo">
+            Entre com seu usuário e senha para acessar o sistema.
+        </p>
+
+        <div class="cartao">
+
+            <form id="form-login">
+
+                <div class="campo">
+                    <label for="usuario">Usuário</label>
+                    <input
+                        type="text"
+                        id="usuario"
+                        placeholder="Digite seu usuário"
+                        required
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="senha">Senha</label>
+                    <input
+                        type="password"
+                        id="senha"
+                        placeholder="Digite sua senha"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="botao-principal">
+                    Entrar
+                </button>
+
+                <p id="mensagem-login" class="mensagem-status"></p>
+
+            </form>
+
+        </div>
+
+    </main>
+
+    <script src="login.js"></script>
+
+</body>
+</html>
