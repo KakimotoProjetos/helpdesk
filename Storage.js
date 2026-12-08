@@ -1,159 +1,216 @@
+
 /*
  * Storage.js
- * Camada de persistência local do HelpDesk Escolar.
- * Responsável por salvar, listar, atualizar, filtrar e excluir chamados.
+ * Camada de persistencia do HelpDesk Escolar.
+ * Armazenamento centralizado no Supabase.
  */
 
-const CHAVE_STORAGE = "chamadas";
-
-function listarChamados() {
-    try {
-        const dados = localStorage.getItem(CHAVE_STORAGE);
-        return dados ? JSON.parse(dados) : [];
-    } catch (erro) {
-        console.error("Erro ao carregar os chamados:", erro);
-        return [];
-    }
+function normalizarTexto(texto) {
+    return String(texto || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
 }
 
-function salvarListaCompleta(chamados) {
-    localStorage.setItem(CHAVE_STORAGE, JSON.stringify(chamados));
-}
+async function obterUsuarioAutenticado() {
+    const { data, error } =
+        await supabaseClient.auth.getUser();
 
-function gerarNovoID() {
-    const chamados = listarChamados();
-
-    if (chamados.length === 0) {
-        return 1;
+    if (error || !data.user) {
+        throw new Error("Usuario nao autenticado.");
     }
 
-    const maiorId = Math.max(...chamados.map((chamado) => Number(chamado.id) || 0));
-    return maiorId + 1;
+    return data.user;
 }
 
-function salvarChamado(dadosChamado) {
-    const chamados = listarChamados();
-
-    const novoChamado = {
-        id: gerarNovoID(),
-        nome: dadosChamado.nome,
-        setor: dadosChamado.setor,
-        categoria: dadosChamado.categoria,
-        descricao: dadosChamado.descricao,
-        prioridade: dadosChamado.prioridade,
-        status: "Aberto",
-        dataCriacao: new Date().toISOString()
+function converterChamado(registro) {
+    return {
+        id: registro.id,
+        usuario_id: registro.usuario_id,
+        nome: registro.nome,
+        setor: registro.setor,
+        categoria: registro.categoria,
+        titulo: registro.titulo,
+        descricao: registro.descricao,
+        prioridade: registro.prioridade,
+        status: registro.status,
+        dataCriacao: registro.criado_em,
+        atualizadoEm: registro.atualizado_em
     };
-
-    chamados.push(novoChamado);
-    salvarListaCompleta(chamados);
-
-    return novoChamado;
 }
 
-function atualizarStatus(id, novoStatus) {
-    const chamados = listarChamados();
-    const chamado = chamados.find((item) => Number(item.id) === Number(id));
+// LISTAR CHAMADOS
 
-    if (!chamado) {
-        console.warn(`Chamado com ID ${id} não encontrado.`);
-        return false;
+async function listarChamados() {
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .select("*")
+        .order("criado_em", { ascending: false });
+
+    if (error) {
+        console.error("Erro ao listar chamados:", error);
+        throw error;
     }
 
-    chamado.status = novoStatus;
-    salvarListaCompleta(chamados);
-    return true;
+    return data.map(converterChamado);
 }
 
-// Mantém compatibilidade com o nome utilizado em versões anteriores.
-function atualizaStatus(id, novoStatus) {
+// SALVAR CHAMADO
+
+async function salvarChamado(dadosChamado) {
+    const usuario = await obterUsuarioAutenticado();
+
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .insert({
+            usuario_id: usuario.id,
+            titulo: dadosChamado.categoria,
+            nome: dadosChamado.nome,
+            setor: dadosChamado.setor,
+            categoria: dadosChamado.categoria,
+            descricao: dadosChamado.descricao,
+            prioridade: dadosChamado.prioridade,
+            status: "Aberto"
+        })
+        .select()
+        .single();
+
+    if (error) {
+        console.error("Erro ao salvar chamado:", error);
+        throw error;
+    }
+
+    return converterChamado(data);
+}
+
+// ATUALIZAR STATUS
+
+async function atualizarStatus(id, novoStatus) {
+    const { data, error } = await supabaseClient.rpc(
+        "alterar_status_chamado",
+        {
+            p_id: Number(id),
+            p_status: novoStatus
+        }
+    );
+
+    if (error) {
+        console.error("Erro ao atualizar status:", error);
+        throw error;
+    }
+
+    return data === true;
+}
+
+async function atualizaStatus(id, novoStatus) {
     return atualizarStatus(id, novoStatus);
 }
 
-function filtrarPorStatus(status) {
-    const chamados = listarChamados();
+// ATUALIZAR CHAMADO
+
+async function atualizarChamado(id, novosDados) {
+    const { error, count } = await supabaseClient
+        .from("chamados")
+        .update({
+            descricao: novosDados.descricao,
+            prioridade: novosDados.prioridade,
+            atualizado_em: new Date().toISOString()
+        })
+        .eq("id", Number(id));
+
+    if (error) {
+        console.error("Erro ao atualizar chamado:", error);
+        throw error;
+    }
+
+    // Confirma se o registro realmente existe e pode ser atualizado.
+    if (count === 0) {
+        return false;
+    }
+
+    return true;
+}
+
+// BUSCAR CHAMADO POR ID
+
+async function buscarChamadoPorId(id) {
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .select("*")
+        .eq("id", Number(id))
+        .maybeSingle();
+
+    if (error) {
+        console.error("Erro ao buscar chamado:", error);
+        throw error;
+    }
+
+    return data ? converterChamado(data) : null;
+}
+
+// FILTRAR POR STATUS
+
+async function filtrarPorStatus(status) {
+    const chamados = await listarChamados();
 
     if (!status || status === "Todos") {
         return chamados;
     }
 
-    return chamados.filter((chamado) => chamado.status === status);
+    return chamados.filter(
+        chamado => chamado.status === status
+    );
 }
 
-function buscarChamadosPorTexto(texto) {
-    const chamados = listarChamados();
+// PESQUISAR CHAMADOS
 
-    const pesquisa = texto
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .trim();
+async function buscarChamadosPorTexto(texto) {
+    const chamados = await listarChamados();
+    const pesquisa = normalizarTexto(texto);
 
-    if (pesquisa === "") {
+    if (!pesquisa) {
         return chamados;
     }
 
-    return chamados.filter((chamado) => {
-        const nome = chamado.nome.toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
-
-        const descricao = chamado.descricao.toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "");
-
-        return nome.includes(pesquisa) ||
-               descricao.includes(pesquisa);
+    return chamados.filter(chamado => {
+        return [
+            chamado.nome,
+            chamado.setor,
+            chamado.categoria,
+            chamado.descricao,
+            chamado.id
+        ].some(valor =>
+            normalizarTexto(valor).includes(pesquisa)
+        );
     });
 }
 
-function atualizarChamado(id, novosDados) {
-    const chamados = listarChamados();
+// EXCLUIR CHAMADO
 
-    const chamado = chamados.find(
-        (item) => Number(item.id) === Number(id)
+async function removerChamado(id) {
+    const { data, error } = await supabaseClient.rpc(
+        "excluir_chamado",
+        {
+            p_id: Number(id)
+        }
     );
 
-    if (!chamado) {
-        return false;
+    if (error) {
+        console.error("Erro ao excluir chamado:", error);
+        throw error;
     }
 
-    chamado.descricao = novosDados.descricao;
-    chamado.prioridade = novosDados.prioridade;
-
-    salvarListaCompleta(chamados);
-
-    return true;
+    return data === true;
 }
 
-function buscarChamadoPorId(id) {
-    const chamados = listarChamados();
-
-    return chamados.find(
-        (item) => Number(item.id) === Number(id)
-    );
-}
-
-function removerChamado(id) {
-    const chamados = listarChamados();
-    const listaAtualizada = chamados.filter(
-        (chamado) => Number(chamado.id) !== Number(id)
-    );
-
-    if (listaAtualizada.length === chamados.length) {
-        console.warn(`Chamado com ID ${id} não encontrado.`);
-        return false;
-    }
-
-    salvarListaCompleta(listaAtualizada);
-    return true;
-}
-
-// Mantém compatibilidade com o nome utilizado anteriormente.
-function removerChamados(id) {
+async function removerChamados(id) {
     return removerChamado(id);
 }
 
+// LIMPAR ARMAZENAMENTO LOCAL ANTIGO
+// Nao exclui registros do Supabase.
+
 function limparTodosChamados() {
-    localStorage.removeItem(CHAVE_STORAGE);
+    localStorage.removeItem("chamadas");
 }
