@@ -109,27 +109,24 @@ async function atualizaStatus(id, novoStatus) {
 
 // ATUALIZAR CHAMADO
 
+
 async function atualizarChamado(id, novosDados) {
-    const { error, count } = await supabaseClient
+    const { data, error } = await supabaseClient
         .from("chamados")
         .update({
             descricao: novosDados.descricao,
-            prioridade: novosDados.prioridade,
-            atualizado_em: new Date().toISOString()
+            prioridade: novosDados.prioridade
         })
-        .eq("id", Number(id));
+        .eq("id", Number(id))
+        .select("id")
+        .maybeSingle();
 
     if (error) {
         console.error("Erro ao atualizar chamado:", error);
         throw error;
     }
 
-    // Confirma se o registro realmente existe e pode ser atualizado.
-    if (count === 0) {
-        return false;
-    }
-
-    return true;
+    return Boolean(data);
 }
 
 // BUSCAR CHAMADO POR ID
