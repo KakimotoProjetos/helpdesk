@@ -48,12 +48,12 @@ async function inicializarPagina() {
 
         usuarioLogado = usuario;
 
-        const { data: perfil, error } = await supabaseClient
-            .from("perfis")
-            .select("nome, tipo_usuario")
-            .eq("id", usuario.id)
-            .single();
-
+       const { data: perfil, error: erroPerfil } = await supabaseClient
+        .from("perfis")
+        .select("tipo_usuario")
+        .eq("id", usuario.id)
+        .single();
+        
         if (error || !perfil) {
             throw new Error("Nao foi possivel carregar o perfil.");
         }
