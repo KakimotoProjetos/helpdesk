@@ -1,8 +1,7 @@
-
 /*
  * chamados.js
- * Listagem e gerenciamento de chamados.
- * Integrado ao Supabase e aos perfis de usuario.
+ * Camada de interface da tela de listagem (chamados.html).
+ * Aluno vê os próprios chamados; diretor vê todos e altera o status.
  */
 
 const containerLista = document.getElementById("lista-chamados");
@@ -11,18 +10,14 @@ const filtroStatus = document.getElementById("filtro-status");
 const ordenarChamados = document.getElementById("ordenar-chamados");
 const pesquisaChamado = document.getElementById("pesquisa-chamado");
 
-const STATUS_DISPONIVEIS = [
-    "Aberto",
-    "Em andamento",
-    "Resolvido"
-];
+const STATUS_DISPONIVEIS = ["Aberto", "Em andamento", "Resolvido"];
 
-let listaCompleta = [];
-let usuarioLogado = null;
-let perfilLogado = null;
-let carregandoLista = false;
+let tipoUsuario = "aluno";
 
-// EVENTOS
+document.addEventListener("DOMContentLoaded", async function () {
+    tipoUsuario = (await obterTipoUsuario()) || "aluno";
+    renderizarLista();
+});
 
 if (pesquisaChamado) {
     pesquisaChamado.addEventListener("input", renderizarLista);
@@ -36,197 +31,111 @@ if (ordenarChamados) {
     ordenarChamados.addEventListener("change", renderizarLista);
 }
 
-// INICIALIZACAO
-
-document.addEventListener("DOMContentLoaded", inicializarPagina);
-
-async function inicializarPagina() {
-    if (!containerLista) return;
-
-    try {
-        const usuario = await obterUsuarioAutenticado();
-
-        usuarioLogado = usuario;
-
-        if (erroPerfil || !perfil) {
-            console.error(erroPerfil);
-            throw new Error("Nao foi possivel carregar o perfil.");
-        }
-
-        perfilLogado = perfil;
-
-        await renderizarLista();
-
-    } catch (erro) {
-        console.error(erro);
-
-        mensagemVazia.hidden = false;
-        mensagemVazia.textContent =
-            "Nao foi possivel carregar os chamados.";
-    }
-}
-
-// CARREGAR CHAMADOS
-
-async function carregarChamados() {
-    listaCompleta = await listarChamados();
-}
-
-// CONTADORES
-
+/**
+ * Atualiza os contadores a partir da lista já carregada.
+ */
 function atualizarContadores(chamados) {
-    const abertos = chamados.filter(
-        chamado => chamado.status === "Aberto"
-    ).length;
+    const contar = (status) =>
+        chamados.filter((chamado) => chamado.status === status).length;
 
-    const andamento = chamados.filter(
-        chamado => chamado.status === "Em andamento"
-    ).length;
-
-    const resolvidos = chamados.filter(
-        chamado => chamado.status === "Resolvido"
-    ).length;
-
-    document.getElementById("contador-abertos").textContent = abertos;
-    document.getElementById("contador-andamento").textContent = andamento;
-    document.getElementById("contador-resolvidos").textContent = resolvidos;
+    document.getElementById("contador-abertos").textContent = contar("Aberto");
+    document.getElementById("contador-andamento").textContent = contar("Em andamento");
+    document.getElementById("contador-resolvidos").textContent = contar("Resolvido");
 }
 
-// RENDERIZAR LISTA
-
+/**
+ * Busca, filtra, ordena e desenha os cartões na tela.
+ */
 async function renderizarLista() {
-    if (!containerLista || carregandoLista) return;
-
-    carregandoLista = true;
-
-    try {
-        await carregarChamados();
-
-        const statusSelecionado = filtroStatus?.value || "Todos";
-        const tipoOrdenacao = ordenarChamados?.value || "recentes";
-        const textoPesquisa = pesquisaChamado?.value || "";
-
-        let chamados = listaCompleta.filter(chamado => {
-            const texto = normalizarTexto(textoPesquisa);
-
-            const correspondeTexto = [
-                chamado.nome,
-                chamado.setor,
-                chamado.categoria,
-                chamado.descricao,
-                chamado.id
-            ].some(valor =>
-                normalizarTexto(valor).includes(texto)
-            );
-
-            const correspondeStatus =
-                statusSelecionado === "Todos" ||
-                chamado.status === statusSelecionado;
-
-            return correspondeTexto && correspondeStatus;
-        });
-
-        chamados = ordenarLista(chamados, tipoOrdenacao);
-
-        containerLista.replaceChildren();
-
-        atualizarContadores(listaCompleta);
-
-        if (chamados.length === 0) {
-            mensagemVazia.hidden = false;
-            mensagemVazia.textContent =
-                "Nenhum chamado encontrado.";
-            return;
-        }
-
-        mensagemVazia.hidden = true;
-
-        chamados.forEach(chamado => {
-            containerLista.appendChild(
-                criarCartaoChamado(chamado)
-            );
-        });
-
-    } catch (erro) {
-        console.error("Erro ao renderizar:", erro);
-
-        mensagemVazia.hidden = false;
-        mensagemVazia.textContent =
-            "Erro ao carregar os chamados.";
-
-    } finally {
-        carregandoLista = false;
+    if (!containerLista) {
+        return;
     }
+
+    const statusSelecionado = filtroStatus.value;
+    const tipoOrdenacao = ordenarChamados.value;
+    const textoPesquisa = pesquisaChamado.value;
+
+    const todos = await listarChamados();
+
+    atualizarContadores(todos);
+
+    let chamados = filtrarPorTexto(todos, textoPesquisa);
+
+    if (statusSelecionado !== "Todos") {
+        chamados = chamados.filter(
+            (chamado) => chamado.status === statusSelecionado
+        );
+    }
+
+    chamados = ordenarLista(chamados, tipoOrdenacao);
+
+    containerLista.replaceChildren();
+
+    if (chamados.length === 0) {
+        mensagemVazia.hidden = false;
+        mensagemVazia.textContent = "Nenhum chamado encontrado.";
+        return;
+    }
+
+    mensagemVazia.hidden = true;
+
+    chamados.forEach((chamado) => {
+        containerLista.appendChild(criarCartaoChamado(chamado));
+    });
 }
 
-// ORDENACAO
-
+/**
+ * Retorna uma nova lista ordenada, sem alterar a lista original.
+ */
 function ordenarLista(chamados, tipoOrdenacao) {
     const lista = [...chamados];
 
     if (tipoOrdenacao === "antigos") {
         return lista.sort(
-            (a, b) =>
-                new Date(a.dataCriacao) -
-                new Date(b.dataCriacao)
+            (a, b) => new Date(a.dataCriacao) - new Date(b.dataCriacao)
         );
     }
 
     if (tipoOrdenacao === "prioridade") {
-        const peso = {
-            Alta: 3,
-            Media: 2,
-            Média: 2,
-            Baixa: 1
-        };
+        const pesoPrioridade = { Alta: 3, Media: 2, Média: 2, Baixa: 1 };
 
         return lista.sort((a, b) => {
-            const diferenca =
-                (peso[b.prioridade] || 0) -
-                (peso[a.prioridade] || 0);
+            const diferenca = (pesoPrioridade[b.prioridade] || 0) -
+                (pesoPrioridade[a.prioridade] || 0);
 
-            return diferenca ||
-                new Date(b.dataCriacao) -
-                new Date(a.dataCriacao);
+            if (diferenca !== 0) {
+                return diferenca;
+            }
+
+            return new Date(b.dataCriacao) - new Date(a.dataCriacao);
         });
     }
 
     return lista.sort(
-        (a, b) =>
-            new Date(b.dataCriacao) -
-            new Date(a.dataCriacao)
+        (a, b) => new Date(b.dataCriacao) - new Date(a.dataCriacao)
     );
 }
 
-// CRIAR CARTAO
-
+/**
+ * Cria o elemento HTML que representa um chamado.
+ */
 function criarCartaoChamado(chamado) {
     const cartao = document.createElement("article");
     cartao.className = "cartao-chamado chamado-card";
 
-    const id = Number(chamado.id);
-
-    const proprio = chamado.usuario_id === usuarioLogado.id;
-
-    const tipo = perfilLogado.tipo_usuario;
-
-    const podeAlterarStatus =
-        ["assistente", "diretor"].includes(tipo);
-
-    const podeExcluir = tipo === "diretor";
-
     const dataFormatada = formatarData(chamado.dataCriacao);
+    const prioridadeClasse = normalizarClasse(chamado.prioridade);
+    const idSeguro = Number(chamado.id);
 
     const topo = document.createElement("div");
     topo.className = "cartao-chamado-topo";
 
     const numero = document.createElement("span");
     numero.className = "numero-chamado";
-    numero.textContent = `#${id}`;
+    numero.textContent = `#${chamado.id}`;
 
     const prioridade = document.createElement("span");
-    prioridade.className =
-        `badge-prioridade prioridade${normalizarClasse(chamado.prioridade)}`;
+    prioridade.className = `badge-prioridade prioridade${prioridadeClasse}`;
     prioridade.textContent = chamado.prioridade;
 
     topo.append(numero, prioridade);
@@ -256,149 +165,120 @@ function criarCartaoChamado(chamado) {
     const rodape = document.createElement("div");
     rodape.className = "rodape-chamado";
 
-    // STATUS
+    const grupoStatus = document.createElement("div");
+    const rotuloStatus = document.createElement("label");
+    rotuloStatus.className = "rotulo-status";
+    rotuloStatus.htmlFor = `status-${idSeguro}`;
+    rotuloStatus.textContent = "Status";
 
-    if (podeAlterarStatus) {
-        const grupoStatus = document.createElement("div");
+    const seletorStatus = document.createElement("select");
+    seletorStatus.className = "select-status";
+    seletorStatus.id = `status-${idSeguro}`;
+    seletorStatus.dataset.id = idSeguro;
 
-        const rotulo = document.createElement("label");
-        rotulo.className = "rotulo-status";
-        rotulo.htmlFor = `status-${id}`;
-        rotulo.textContent = "Status";
+    STATUS_DISPONIVEIS.forEach((status) => {
+        const opcao = document.createElement("option");
+        opcao.value = status;
+        opcao.textContent = status;
+        opcao.selected = status === chamado.status;
+        seletorStatus.appendChild(opcao);
+    });
 
-        const seletor = document.createElement("select");
-        seletor.className = "select-status";
-        seletor.id = `status-${id}`;
-        seletor.dataset.id = id;
+    // Só o diretor altera o status; o aluno apenas acompanha.
+    seletorStatus.disabled = tipoUsuario !== "diretor";
+    seletorStatus.addEventListener("change", aoMudarStatus);
+    grupoStatus.append(rotuloStatus, seletorStatus);
 
-        STATUS_DISPONIVEIS.forEach(status => {
-            const opcao = document.createElement("option");
-            opcao.value = status;
-            opcao.textContent = status;
-            opcao.selected = status === chamado.status;
-            seletor.appendChild(opcao);
-        });
+    const botaoExcluir = document.createElement("button");
+    botaoExcluir.type = "button";
+    botaoExcluir.className = "botao-excluir";
+    botaoExcluir.textContent = "Excluir chamado";
+    botaoExcluir.dataset.id = idSeguro;
+    botaoExcluir.addEventListener("click", aoExcluirChamado);
 
-        seletor.addEventListener("change", aoMudarStatus);
+    const botaoEditar = document.createElement("button");
+    botaoEditar.type = "button";
+    botaoEditar.className = "botao-editar";
+    botaoEditar.textContent = "Editar chamado";
+    botaoEditar.dataset.id = idSeguro;
 
-        grupoStatus.append(rotulo, seletor);
-        rodape.appendChild(grupoStatus);
+    botaoEditar.addEventListener("click", function () {
+        window.location.href = `index.html?editar=${idSeguro}`;
+    });
 
-    } else {
-        const statusTexto = document.createElement("span");
-        statusTexto.textContent = `Status: ${chamado.status}`;
-        rodape.appendChild(statusTexto);
-    }
-
-    // EDITAR
-
-    if (proprio) {
-        const botaoEditar = document.createElement("button");
-
-        botaoEditar.type = "button";
-        botaoEditar.className = "botao-editar";
-        botaoEditar.textContent = "Editar chamado";
-
-        botaoEditar.addEventListener("click", () => {
-            window.location.href = `index.html?editar=${id}`;
-        });
-
-        rodape.appendChild(botaoEditar);
-    }
-
-    // EXCLUIR
-
-    if (podeExcluir) {
-        const botaoExcluir = document.createElement("button");
-
-        botaoExcluir.type = "button";
-        botaoExcluir.className = "botao-excluir";
-        botaoExcluir.textContent = "Excluir chamado";
-
-        botaoExcluir.addEventListener("click", () => {
-            aoExcluirChamado(id);
-        });
-
-        rodape.appendChild(botaoExcluir);
-    }
+    rodape.append(grupoStatus, botaoEditar, botaoExcluir);
 
     cartao.append(topo, titulo, descricao, detalhes, rodape);
 
     return cartao;
 }
 
-// ALTERAR STATUS
-
+/**
+ * Atualiza o status do chamado selecionado.
+ */
 async function aoMudarStatus(evento) {
-    const seletor = evento.currentTarget;
+    const id = Number(evento.target.dataset.id);
+    const novoStatus = evento.target.value;
 
-    const id = Number(seletor.dataset.id);
-    const novoStatus = seletor.value;
+    const sucesso = await atualizarStatus(id, novoStatus);
 
-    seletor.disabled = true;
-
-    try {
-        const sucesso = await atualizarStatus(id, novoStatus);
-
-        if (!sucesso) {
-            throw new Error("Chamado nao encontrado.");
-        }
-
-        await renderizarLista();
-
-    } catch (erro) {
-        console.error(erro);
-        alert("Nao foi possivel atualizar o status.");
-
-        await renderizarLista();
-
-    } finally {
-        seletor.disabled = false;
+    if (!sucesso) {
+        alert("Não foi possível atualizar o status desse chamado.");
     }
+
+    renderizarLista();
 }
 
-// EXCLUIR CHAMADO
+/**
+ * Solicita confirmação antes de excluir o chamado.
+ */
+async function aoExcluirChamado(evento) {
+    const id = Number(evento.currentTarget.dataset.id);
 
-async function aoExcluirChamado(id) {
     const confirmar = confirm(
-        `Deseja realmente excluir o chamado #${id}?`
+        `Tem certeza de que deseja excluir o chamado #${id}? Essa ação não poderá ser desfeita.`
     );
 
-    if (!confirmar) return;
-
-    try {
-        const sucesso = await removerChamado(id);
-
-        if (!sucesso) {
-            throw new Error("Chamado nao encontrado.");
-        }
-
-        await renderizarLista();
-
-    } catch (erro) {
-        console.error(erro);
-        alert("Nao foi possivel excluir esse chamado.");
+    if (!confirmar) {
+        return;
     }
+
+    const sucesso = await removerChamado(id);
+
+    if (!sucesso) {
+        alert("Não foi possível excluir esse chamado.");
+        return;
+    }
+
+    renderizarLista();
 }
 
-// FORMATAR DATA
-
+/**
+ * Formata uma data ISO para o padrão dd/MM/aaaa HH:mm.
+ */
 function formatarData(dataIso) {
     const data = new Date(dataIso);
 
     if (Number.isNaN(data.getTime())) {
-        return "Data nao disponivel";
+        return "Data não disponível";
     }
 
-    return new Intl.DateTimeFormat("pt-BR", {
-        dateStyle: "short",
-        timeStyle: "short"
-    }).format(data);
+    const dia = String(data.getDate()).padStart(2, "0");
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const ano = data.getFullYear();
+    const horas = String(data.getHours()).padStart(2, "0");
+    const minutos = String(data.getMinutes()).padStart(2, "0");
+
+    return `${dia}/${mes}/${ano} ${horas}:${minutos}`;
 }
 
-// NORMALIZAR TEXTO
-
+/**
+ * Deixa o texto adequado para uso em uma classe CSS.
+ */
 function normalizarClasse(texto) {
-    return normalizarTexto(texto)
+    return String(texto || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-z0-9]/g, "");
 }
