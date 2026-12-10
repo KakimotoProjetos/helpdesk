@@ -1,8 +1,6 @@
-
 /*
  * app.js
- * Cadastro e edicao de chamados.
- * Integrado ao Supabase.
+ * Cadastro e edição de chamados.
  */
 
 const formChamado = document.getElementById("form-chamado");
@@ -14,56 +12,52 @@ const campoCategoria = document.getElementById("categoria");
 const campoPrioridade = document.getElementById("prioridade");
 const campoDescricao = document.getElementById("descricao");
 
+// Verifica se existe um chamado para editar.
 const parametros = new URLSearchParams(window.location.search);
 const idEdicao = parametros.get("editar");
 
 let modoEdicao = false;
-let enviandoFormulario = false;
 
-// CARREGAR CHAMADO PARA EDICAO
-
+// Carrega os dados do chamado no formulário.
 async function carregarEdicao() {
-    if (!idEdicao) return;
-
-    try {
-        const chamado = await buscarChamadoPorId(idEdicao);
-
-        if (!chamado) {
-            exibirMensagem("Chamado nao encontrado ou sem permissao.", "erro");
-            formChamado.querySelector("button[type='submit']").disabled = true;
-            return;
-        }
-
-        modoEdicao = true;
-
-        campoNome.value = chamado.nome;
-        campoSetor.value = chamado.setor;
-        campoCategoria.value = chamado.categoria;
-        campoPrioridade.value = chamado.prioridade;
-        campoDescricao.value = chamado.descricao;
-
-        campoNome.disabled = true;
-        campoSetor.disabled = true;
-        campoCategoria.disabled = true;
-
-        document.querySelector("h1").textContent = "Editar chamado";
-
-        formChamado.querySelector("button[type='submit']")
-            .textContent = "Salvar alteracoes";
-
-    } catch (erro) {
-        console.error(erro);
-        exibirMensagem("Erro ao carregar chamado.", "erro");
+    if (idEdicao === null) {
+        return;
     }
+
+    const chamado = await buscarChamadoPorId(idEdicao);
+
+    if (!chamado) {
+        exibirMensagem("Chamado não encontrado.", "erro");
+        return;
+    }
+
+    modoEdicao = true;
+
+    campoNome.value = chamado.nome;
+    campoSetor.value = chamado.setor;
+    campoCategoria.value = chamado.categoria;
+    campoPrioridade.value = chamado.prioridade;
+    campoDescricao.value = chamado.descricao;
+
+    // Impede alterar os dados que não fazem parte da edição.
+    campoNome.disabled = true;
+    campoSetor.disabled = true;
+    campoCategoria.disabled = true;
+
+    document.querySelector("h1").textContent = "Editar chamado";
+
+    formChamado.querySelector("button[type='submit']")
+        .textContent = "Salvar alterações";
 }
 
-// ENVIAR FORMULARIO
+carregarEdicao();
 
-formChamado.addEventListener("submit", async function(evento) {
+// Envia o formulário.
+formChamado.addEventListener("submit", async function (evento) {
+
     evento.preventDefault();
 
-    if (enviandoFormulario) return;
-
+    // Campos desabilitados ficam fora do envio, mas .value ainda funciona.
     const dadosChamado = {
         nome: campoNome.value.trim(),
         setor: campoSetor.value.trim(),
@@ -73,63 +67,45 @@ formChamado.addEventListener("submit", async function(evento) {
     };
 
     if (!validarDadosChamado(dadosChamado)) {
-        exibirMensagem(
-            "Preencha todos os campos antes de enviar.",
-            "erro"
-        );
+        exibirMensagem("Preencha todos os campos antes de enviar.", "erro");
         return;
     }
 
-    const botao = formChamado.querySelector("button[type='submit']");
+    // Se estiver editando, atualiza o chamado.
+    if (modoEdicao) {
 
-    enviandoFormulario = true;
-    botao.disabled = true;
-    botao.textContent = "Salvando...";
+        const sucesso = await atualizarChamado(idEdicao, {
+            descricao: dadosChamado.descricao,
+            prioridade: dadosChamado.prioridade
+        });
 
-    try {
-        if (modoEdicao) {
-            const sucesso = await atualizarChamado(idEdicao, {
-                descricao: dadosChamado.descricao,
-                prioridade: dadosChamado.prioridade
-            });
-
-            if (!sucesso) {
-                throw new Error("Chamado nao encontrado ou sem permissao.");
-            }
-
+        if (sucesso) {
             alert("Chamado atualizado com sucesso!");
             window.location.href = "chamados.html";
-            return;
+        } else {
+            exibirMensagem("Erro ao atualizar chamado.", "erro");
         }
 
-        const chamadoCriado = await salvarChamado(dadosChamado);
-
-        exibirMensagem(
-            `Chamado #${chamadoCriado.id} registrado com sucesso!`,
-            "sucesso"
-        );
-
-        formChamado.reset();
-
-    } catch (erro) {
-        console.error("Erro no formulario:", erro);
-
-        exibirMensagem(
-            erro.message || "Nao foi possivel salvar o chamado.",
-            "erro"
-        );
-
-    } finally {
-        enviandoFormulario = false;
-        botao.disabled = false;
-        botao.textContent = modoEdicao
-            ? "Salvar alteracoes"
-            : "Registrar chamado";
+        return;
     }
+
+    // Se não estiver editando, cadastra um novo chamado.
+    const chamadoCriado = await salvarChamado(dadosChamado);
+
+    if (!chamadoCriado) {
+        exibirMensagem("Erro ao registrar o chamado. Tente novamente.", "erro");
+        return;
+    }
+
+    exibirMensagem(
+        `Chamado #${chamadoCriado.id} registrado com sucesso!`,
+        "sucesso"
+    );
+
+    formChamado.reset();
 });
 
-// VALIDAR DADOS
-
+// Verifica se todos os campos foram preenchidos.
 function validarDadosChamado(dados) {
     return (
         dados.nome !== "" &&
@@ -140,14 +116,8 @@ function validarDadosChamado(dados) {
     );
 }
 
-// MENSAGENS
-
+// Exibe mensagem para o usuário.
 function exibirMensagem(texto, tipo) {
     mensagemStatus.textContent = texto;
-    mensagemStatus.className =
-        `mensagem-status mensagem-status-${tipo}`;
+    mensagemStatus.className = `mensagem-status mensagem-status-${tipo}`;
 }
-
-// INICIAR
-
-carregarEdicao();
