@@ -1,114 +1,106 @@
-
 /*
  * Storage.js
- * Camada de persistencia do HelpDesk Escolar.
- * Armazenamento centralizado no Supabase.
+ * Camada de dados do HelpDesk Escolar, agora usando o Supabase.
+ * Todas as funções são assíncronas: use "await" ao chamá-las.
  */
 
-function normalizarTexto(texto) {
-    return String(texto || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .trim();
-}
-
-async function obterUsuarioAutenticado() {
-    const { data, error } =
-        await supabaseClient.auth.getUser();
-
-    if (error || !data.user) {
-        throw new Error("Usuario nao autenticado.");
-    }
-
-    return data.user;
-}
-
-function converterChamado(registro) {
+// Converte uma linha do banco para o formato que as telas já usam.
+function converterChamado(linha) {
     return {
-        id: registro.id,
-        usuario_id: registro.usuario_id,
-        nome: registro.nome,
-        setor: registro.setor,
-        categoria: registro.categoria,
-        titulo: registro.titulo,
-        descricao: registro.descricao,
-        prioridade: registro.prioridade,
-        status: registro.status,
-        dataCriacao: registro.criado_em,
-        atualizadoEm: registro.atualizado_em
+        id: linha.id,
+        userId: linha.user_id,
+        nome: linha.nome,
+        setor: linha.setor,
+        categoria: linha.categoria,
+        prioridade: linha.prioridade,
+        descricao: linha.descricao,
+        status: linha.status,
+        dataCriacao: linha.created_at
     };
 }
 
-// LISTAR CHAMADOS
+// Retorna o tipo do usuário logado: "aluno", "professor" ou "diretor".
+async function obterTipoUsuario() {
+    const { data: sessao } = await supabaseClient.auth.getSession();
 
+    if (!sessao.session) {
+        return null;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("tipo")
+        .eq("id", sessao.session.user.id)
+        .single();
+
+    if (error) {
+        console.error("Erro ao buscar o tipo do usuário:", error);
+        return "aluno";
+    }
+
+    return data.tipo;
+}
+
+// O banco já filtra: aluno recebe só os seus, diretor recebe todos.
 async function listarChamados() {
     const { data, error } = await supabaseClient
         .from("chamados")
         .select("*")
-        .order("criado_em", { ascending: false });
+        .order("created_at", { ascending: false });
 
     if (error) {
-        console.error("Erro ao listar chamados:", error);
-        throw error;
+        console.error("Erro ao carregar os chamados:", error);
+        return [];
     }
 
     return data.map(converterChamado);
 }
 
-// SALVAR CHAMADO
-
-async function salvarChamado(dadosChamado) {
-    const usuario = await obterUsuarioAutenticado();
-
+async function buscarChamadoPorId(id) {
     const { data, error } = await supabaseClient
         .from("chamados")
-        .insert({
-            usuario_id: usuario.id,
-            titulo: dadosChamado.categoria,
-            nome: dadosChamado.nome,
-            setor: dadosChamado.setor,
-            categoria: dadosChamado.categoria,
-            descricao: dadosChamado.descricao,
-            prioridade: dadosChamado.prioridade,
-            status: "Aberto"
-        })
-        .select()
-        .single();
+        .select("*")
+        .eq("id", Number(id))
+        .maybeSingle();
 
-    if (error) {
-        console.error("Erro ao salvar chamado:", error);
-        throw error;
+    if (error || !data) {
+        return null;
     }
 
     return converterChamado(data);
 }
 
-// ATUALIZAR STATUS
-
-async function atualizarStatus(id, novoStatus) {
-    const { data, error } = await supabaseClient.rpc(
-        "alterar_status_chamado",
-        {
-            p_id: Number(id),
-            p_status: novoStatus
-        }
-    );
+async function salvarChamado(dadosChamado) {
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .insert({
+            nome: dadosChamado.nome,
+            setor: dadosChamado.setor,
+            categoria: dadosChamado.categoria,
+            prioridade: dadosChamado.prioridade,
+            descricao: dadosChamado.descricao
+        })
+        .select()
+        .single();
 
     if (error) {
-        console.error("Erro ao atualizar status:", error);
-        throw error;
+        console.error("Erro ao salvar o chamado:", error);
+        return null;
     }
 
-    return data === true;
+    return converterChamado(data);
 }
 
-async function atualizaStatus(id, novoStatus) {
-    return atualizarStatus(id, novoStatus);
+async function atualizarStatus(id, novoStatus) {
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .update({ status: novoStatus })
+        .eq("id", Number(id))
+        .select();
+
+    // Se a regra de segurança bloquear, data vem vazio.
+    return !error && data.length > 0;
 }
-
-// ATUALIZAR CHAMADO
-
 
 async function atualizarChamado(id, novosDados) {
     const { data, error } = await supabaseClient
@@ -118,96 +110,36 @@ async function atualizarChamado(id, novosDados) {
             prioridade: novosDados.prioridade
         })
         .eq("id", Number(id))
-        .select("id")
-        .maybeSingle();
+        .select();
 
-    if (error) {
-        console.error("Erro ao atualizar chamado:", error);
-        throw error;
-    }
-
-    return Boolean(data);
+    return !error && data.length > 0;
 }
-
-// BUSCAR CHAMADO POR ID
-
-async function buscarChamadoPorId(id) {
-    const { data, error } = await supabaseClient
-        .from("chamados")
-        .select("*")
-        .eq("id", Number(id))
-        .maybeSingle();
-
-    if (error) {
-        console.error("Erro ao buscar chamado:", error);
-        throw error;
-    }
-
-    return data ? converterChamado(data) : null;
-}
-
-// FILTRAR POR STATUS
-
-async function filtrarPorStatus(status) {
-    const chamados = await listarChamados();
-
-    if (!status || status === "Todos") {
-        return chamados;
-    }
-
-    return chamados.filter(
-        chamado => chamado.status === status
-    );
-}
-
-// PESQUISAR CHAMADOS
-
-async function buscarChamadosPorTexto(texto) {
-    const chamados = await listarChamados();
-    const pesquisa = normalizarTexto(texto);
-
-    if (!pesquisa) {
-        return chamados;
-    }
-
-    return chamados.filter(chamado => {
-        return [
-            chamado.nome,
-            chamado.setor,
-            chamado.categoria,
-            chamado.descricao,
-            chamado.id
-        ].some(valor =>
-            normalizarTexto(valor).includes(pesquisa)
-        );
-    });
-}
-
-// EXCLUIR CHAMADO
 
 async function removerChamado(id) {
-    const { data, error } = await supabaseClient.rpc(
-        "excluir_chamado",
-        {
-            p_id: Number(id)
-        }
-    );
+    const { data, error } = await supabaseClient
+        .from("chamados")
+        .delete()
+        .eq("id", Number(id))
+        .select();
 
-    if (error) {
-        console.error("Erro ao excluir chamado:", error);
-        throw error;
+    return !error && data.length > 0;
+}
+
+// Pesquisa em uma lista que já foi carregada (sem acessar o banco de novo).
+function filtrarPorTexto(chamados, texto) {
+    const limpar = (valor) => String(valor || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+    const pesquisa = limpar(texto).trim();
+
+    if (pesquisa === "") {
+        return chamados;
     }
 
-    return data === true;
-}
-
-async function removerChamados(id) {
-    return removerChamado(id);
-}
-
-// LIMPAR ARMAZENAMENTO LOCAL ANTIGO
-// Nao exclui registros do Supabase.
-
-function limparTodosChamados() {
-    localStorage.removeItem("chamadas");
+    return chamados.filter((chamado) =>
+        limpar(chamado.nome).includes(pesquisa) ||
+        limpar(chamado.descricao).includes(pesquisa)
+    );
 }
