@@ -1,11 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - HelpDesk Escolar</title>
+    <title>HelpDesk Escolar</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -13,13 +12,31 @@
 
     <main class="conteudo">
 
+        <span class="marca-estrela" aria-hidden="true">✦</span>
         <h1>HelpDesk Escolar</h1>
 
         <p class="subtitulo">
-            Entre ou crie sua conta para acessar o sistema.
+            Escolha como você quer continuar.
         </p>
 
-        <div class="cartao">
+        <!-- TELA 1: escolher -->
+        <section id="tela-escolha" class="cartao">
+            <div class="escolha-botoes">
+                <button type="button" id="botao-ir-entrar" class="botao-principal">
+                    Entrar
+                </button>
+                <button type="button" id="botao-ir-criar" class="botao-secundario">
+                    Criar conta
+                </button>
+            </div>
+        </section>
+
+        <!-- TELA 2: entrar -->
+        <section id="tela-entrar" class="cartao" hidden>
+
+            <button type="button" class="botao-voltar" data-voltar>
+                ← Voltar
+            </button>
 
             <h2>Entrar</h2>
 
@@ -41,7 +58,14 @@
 
             </form>
 
-            <hr>
+        </section>
+
+        <!-- TELA 3: criar conta -->
+        <section id="tela-criar" class="cartao" hidden>
+
+            <button type="button" class="botao-voltar" data-voltar>
+                ← Voltar
+            </button>
 
             <h2>Criar conta</h2>
 
@@ -77,10 +101,10 @@
 
             </form>
 
-            <p id="mensagem-login" class="mensagem-status"
-                role="status" aria-live="polite"></p>
+        </section>
 
-        </div>
+        <p id="mensagem-login" class="mensagem-status"
+            role="status" aria-live="polite"></p>
 
     </main>
 
