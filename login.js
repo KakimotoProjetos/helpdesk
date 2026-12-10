@@ -1,27 +1,47 @@
+// Telas
+const telaEscolha = document.getElementById("tela-escolha");
+const telaEntrar = document.getElementById("tela-entrar");
+const telaCriar = document.getElementById("tela-criar");
 
-// Elementos da tela
+// Formulários e mensagem
 const formLogin = document.getElementById("form-login");
 const formCadastro = document.getElementById("form-cadastro");
 const mensagemLogin = document.getElementById("mensagem-login");
 
-// Mostrar mensagens
-function mostrarMensagem(texto) {
+function mostrarMensagem(texto, tipo) {
     mensagemLogin.textContent = texto;
+    mensagemLogin.className = tipo
+        ? `mensagem-status mensagem-status-${tipo}`
+        : "mensagem-status";
 }
 
-// Verificar se ja existe uma sessao
-async function verificarLogin() {
-    const { data } = await supabaseClient.auth.getSession();
+// Mostra só uma das telas por vez
+function mostrarTela(tela) {
+    telaEscolha.hidden = tela !== telaEscolha;
+    telaEntrar.hidden = tela !== telaEntrar;
+    telaCriar.hidden = tela !== telaCriar;
 
-    if (data.session) {
-        window.location.href = "index.html";
-    }
+    mostrarMensagem("");
 }
 
-verificarLogin();
+document.getElementById("botao-ir-entrar").addEventListener("click", function () {
+    mostrarTela(telaEntrar);
+    document.getElementById("email-login").focus();
+});
+
+document.getElementById("botao-ir-criar").addEventListener("click", function () {
+    mostrarTela(telaCriar);
+    document.getElementById("nome-cadastro").focus();
+});
+
+document.querySelectorAll("[data-voltar]").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+        mostrarTela(telaEscolha);
+    });
+});
 
 // ENTRAR NA CONTA
-formLogin.addEventListener("submit", async function(evento) {
+formLogin.addEventListener("submit", async function (evento) {
     evento.preventDefault();
 
     const email = document.getElementById("email-login").value.trim();
@@ -33,7 +53,7 @@ formLogin.addEventListener("submit", async function(evento) {
     });
 
     if (error) {
-        mostrarMensagem("E-mail ou senha incorretos.");
+        mostrarMensagem("E-mail ou senha incorretos.", "erro");
         return;
     }
 
@@ -41,7 +61,7 @@ formLogin.addEventListener("submit", async function(evento) {
 });
 
 // CRIAR CONTA
-formCadastro.addEventListener("submit", async function(evento) {
+formCadastro.addEventListener("submit", async function (evento) {
     evento.preventDefault();
 
     const nome = document.getElementById("nome-cadastro").value.trim();
@@ -61,18 +81,19 @@ formCadastro.addEventListener("submit", async function(evento) {
     });
 
     if (error) {
-        mostrarMensagem("Erro ao criar conta: " + error.message);
+        mostrarMensagem("Erro ao criar conta: " + error.message, "erro");
         return;
     }
 
     if (data.session) {
-        mostrarMensagem("Conta criada com sucesso!");
         window.location.href = "index.html";
-    } else {
-        mostrarMensagem(
-            "Conta criada! Confira seu e-mail para confirmar o cadastro antes de entrar."
-        );
+        return;
     }
 
     formCadastro.reset();
+    mostrarTela(telaEntrar);
+    mostrarMensagem(
+        "Conta criada! Confira seu e-mail para confirmar o cadastro antes de entrar.",
+        "sucesso"
+    );
 });
