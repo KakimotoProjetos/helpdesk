@@ -42,13 +42,31 @@ body {
     min-height: 100vh;
     font-family: var(--fonte-texto);
     color: var(--roxo-escuro);
-    background-color: var(--flor);
-    background-image:
-        radial-gradient(circle at 10% 15%, #c07fc8 0%, transparent 45%),
-        radial-gradient(circle at 90% 20%, var(--honeydew) 0%, transparent 45%),
-        radial-gradient(circle at 85% 80%, var(--rosa) 0%, transparent 40%),
-        radial-gradient(circle at 15% 90%, var(--lavanda) 0%, transparent 45%);
+    background: linear-gradient(
+        135deg,
+        #b983d0 0%,
+        var(--lavanda) 20%,
+        var(--rosa) 45%,
+        var(--flor) 70%,
+        var(--honeydew) 100%
+    );
+    background-size: 300% 300%;
     background-attachment: fixed;
+    animation: mover-degrade 18s ease-in-out infinite;
+}
+
+@keyframes mover-degrade {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body { animation: none; }
+}
+
+[hidden] {
+    display: none !important;
 }
 
 h1, h2, .topo-marca {
@@ -511,4 +529,88 @@ textarea {
     h1 {
         font-size: 28px;
     }
+}
+
+/* ===== Tela inicial: escolher entre entrar ou criar conta ===== */
+
+body.pagina-login {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pagina-login .conteudo {
+    width: 100%;
+    padding: 40px 24px;
+}
+
+.pagina-login .marca-estrela {
+    display: block;
+    text-align: center;
+    font-size: 40px;
+    color: #fff;
+    margin-bottom: 8px;
+    text-shadow: 0 4px 18px rgba(74, 44, 107, 0.35);
+}
+
+.pagina-login h1 {
+    color: #fff;
+    text-shadow: 0 4px 18px rgba(74, 44, 107, 0.35);
+    font-size: 42px;
+}
+
+.pagina-login .subtitulo {
+    color: var(--roxo-escuro);
+    font-weight: 600;
+}
+
+.escolha-botoes {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.escolha-botoes .botao-principal,
+.escolha-botoes .botao-secundario {
+    margin-top: 0;
+    padding: 16px;
+    font-size: 16px;
+}
+
+.botao-secundario {
+    width: 100%;
+    padding: 14px;
+    background: rgba(255, 255, 255, 0.6);
+    color: var(--roxo-medio);
+    border: 2px solid var(--roxo-medio);
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, transform 0.15s;
+}
+
+.botao-secundario:hover {
+    background: var(--roxo-medio);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.botao-voltar {
+    display: inline-block;
+    margin-bottom: 18px;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--roxo-suave);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.botao-voltar:hover {
+    color: var(--roxo-escuro);
+    text-decoration: underline;
 }
